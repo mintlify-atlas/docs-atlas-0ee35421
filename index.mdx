@@ -1,133 +1,75 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
-icon: 'star'
+title: "MammoMix: Breast Cancer Detection with Deep Learning"
+description: "MammoMix is a deep learning framework for detecting breast cancer in mammography images using YOLOS and Deformable DETR with multi-dataset support."
 ---
 
-## Setting up
+MammoMix is an open-source deep learning framework for breast cancer object detection in mammography images. It provides training pipelines for YOLOS and Deformable DETR models across three benchmark datasets — CSAW, DMID, and DDSM — along with an ensemble inference system (MoCaE) that combines multiple expert models using calibrated confidence scores, Soft-NMS, and Score Voting.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Train your first breast cancer detection model in minutes with a step-by-step guide.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Install MammoMix and its dependencies from the repository.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Architecture Overview" icon="sitemap" href="/concepts/architecture">
+    Understand the model architectures, data flow, and design decisions behind MammoMix.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="API Reference" icon="code" href="/api/loader">
+    Explore the full Python API for datasets, evaluation, and ensemble inference.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What MammoMix offers
 
-Everything you need to create world-class documentation.
+<CardGroup cols={2}>
+  <Card title="YOLOS Training" icon="brain" href="/training/yolos">
+    Train YOLOS-based detectors on CSAW, DMID, or DDSM with a single command.
+  </Card>
+  <Card title="Deformable DETR" icon="network-wired" href="/training/deformable-detr">
+    Train Deformable DETR for improved detection of small lesions in mammograms.
+  </Card>
+  <Card title="MoCaE Ensemble" icon="layer-group" href="/inference/ensemble-mocae">
+    Combine multiple expert models with calibrated confidence for improved accuracy.
+  </Card>
+  <Card title="Evaluation Metrics" icon="chart-bar" href="/inference/metrics">
+    Evaluate models with mAP, mAP@50, mAP@75, and other detection metrics.
+  </Card>
+  <Card title="Data Pipeline" icon="database" href="/data/splitting">
+    Prepare, split, and merge mammography datasets from raw annotations.
+  </Card>
+  <Card title="Configuration" icon="sliders" href="/training/configuration">
+    Control all training hyperparameters through YAML config files.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Supported datasets
 
-## Make your content agent ready
+MammoMix supports three mammography benchmark datasets out of the box:
 
-Make your docs work for humans and AI agents alike.
+| Dataset | Description |
+|---------|-------------|
+| **CSAW** | Karolinska Mammography dataset for breast cancer screening |
+| **DMID** | Digital Mammography Image Database |
+| **DDSM** | Digital Database for Screening Mammography |
 
-<Columns cols={2}>
-  <Card
-    title="Prompt component"
-    icon="robot"
-    href="/agent-ready/prompt"
-  >
-    Embed shareable AI prompts readers can copy or open in Cursor.
-  </Card>
-  <Card
-    title="Visibility"
-    icon="eye"
-    href="/agent-ready/visibility"
-  >
-    Show different content to humans and agents reading your docs.
-  </Card>
-  <Card
-    title="Contextual menu"
-    icon="bolt"
-    href="/agent-ready/contextual"
-  >
-    Give readers one-click access to Claude, ChatGPT, Cursor, and more.
-  </Card>
-  <Card
-    title="AI coding tools"
-    icon="wand-magic-sparkles"
-    href="/ai-tools/claude-code"
-  >
-    Set up Claude Code, Cursor, or Windsurf with Mintlify's skill.
-  </Card>
-</Columns>
+<Note>
+  MammoMix uses Pascal VOC XML annotation format. See [Annotation Format](/data/annotation-format) for details on how annotations are structured and processed.
+</Note>
 
-## Need inspiration?
+## Getting started
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Steps>
+  <Step title="Install dependencies">
+    Clone the repository and install requirements with `pip install -r requirements.txt`.
+  </Step>
+  <Step title="Prepare your dataset">
+    Run `splitting.py` to create train/val/test splits from raw mammography data.
+  </Step>
+  <Step title="Configure your experiment">
+    Copy and edit a YAML config from `configs/` to set your model, dataset, and hyperparameters.
+  </Step>
+  <Step title="Train and evaluate">
+    Run `train.py` for YOLOS or `train_detrd.py` for Deformable DETR. Results are logged to W&B.
+  </Step>
+</Steps>

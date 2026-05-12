@@ -1,0 +1,94 @@
+---
+title: "Train YOLOS for breast cancer detection"
+description: "Learn how to train a YOLOS object detection model on mammography datasets using MammoMix, with configuration, monitoring, and evaluation."
+---
+
+MammoMix uses [YOLOS](https://huggingface.co/hustvl/yolos-base) (You Only Look at One Sequence), a vision-transformer-based object detector, to localize malignant lesions in mammography images. The `train.py` script wraps HuggingFace's `Trainer` API around the `BreastCancerDataset` loader, handles W&B logging automatically, and saves the best checkpoint by `eval_map_50` so you always have a model that is optimized for detection recall at IoU 0.50.
+
+## Quickstart
+
+Run training by pointing `--config` at a YAML file and supplying the target dataset with `--dataset`:
+
+```bash
+python train.py --config configs/config_yolos.yaml --dataset CSAW
+```
+
+<CodeGroup>
+
+```bash CSAW
+python train.py --config configs/config_yolos.yaml --dataset CSAW
+```
+
+```bash DMID
+python train.py --config configs/config_yolos.yaml --dataset DMID
+```
+
+```bash DDSM
+python train.py --config configs/config_yolos.yaml --dataset DDSM
+```
+
+</CodeGroup>
+
+### Overriding the epoch count
+
+Pass `--epoch` to override the `training.epochs` value in the config without editing the file:
+
+```bash
+python train.py --config configs/config_yolos.yaml --dataset CSAW --epoch 50
+```
+
+<Note>
+The `--epoch` flag takes precedence over `training.epochs` in the YAML. All other hyperparameters are still read from the config file.
+</Note>
+
+## What happens during training
+
+<Steps>
+  <Step title="Dataset loading">
+    `BreastCancerDataset` is instantiated for the `train` and `val` splits. The loader reads image paths from the split `.txt` files located under `splits_dir`, applies the HuggingFace `AutoImageProcessor` (resize + pad to `max_size × max_size`), and returns pixel values with COCO-format bounding box annotations for the single `cancer` class.
+  </Step>
+  <Step title="Model initialization">
+    `AutoModelForObjectDetection.from_pretrained('hustvl/yolos-base')` loads the pre-trained YOLOS backbone from HuggingFace Hub. The classification head is replaced via `id2label={0: 'cancer'}` and `ignore_mismatched_sizes=True`, so only the detection head is re-initialized.
+  </Step>
+  <Step title="Trainer setup">
+    HuggingFace `Trainer` is configured with `eval_strategy="epoch"` and `save_strategy="epoch"`. Both evaluation and checkpointing happen at the end of every epoch. `fp16` is enabled automatically when a CUDA GPU is detected.
+  </Step>
+  <Step title="W&B logging">
+    `report_to="all"` sends metrics to Weights & Biases. The run is named `{model}_{DATASET}_{DDMMYY}` and logs are written to the directory specified by `wandb.wandb_dir` in the config. Set `logging.use_wandb: false` in the config to disable W&B reporting.
+  </Step>
+  <Step title="Best model selection">
+    `load_best_model_at_end=True` combined with `metric_for_best_model=eval_map_50` and `greater_is_better=True` means the trainer automatically reloads the checkpoint with the highest mAP@50 after training completes.
+  </Step>
+  <Step title="Test evaluation">
+    After training, a third `BreastCancerDataset` is created for the `test` split and passed to `trainer.evaluate()`. Results are printed to stdout:
+
+    ```
+    === Test Results ===
+    test_map: 0.423
+    test_map_50: 0.681
+    test_map_75: 0.391
+    ```
+  </Step>
+</Steps>
+
+## Model output path
+
+The trained model is saved one directory above the repository root, suffixed with the dataset name and the current date in `DDMMYY` format:
+
+```
+../yolos_{DATASET_NAME}_{DDMMYY}
+```
+
+For example, a CSAW run completed on 12 May 2026 saves to:
+
+```
+../yolos_CSAW_120526/
+```
+
+<Tip>
+`eval_map_50` is used as the best-model metric rather than the overall `eval_map` because mAP@50 is more sensitive to lesion localization in mammography, where bounding boxes are often imprecise. This tends to produce models that generalize better to unseen scans.
+</Tip>
+
+<Note>
+YOLOS-base requires approximately **8 GB of VRAM** at `batch_size=8` with `gradient_accumulation_steps=2`. Reduce `training.batch_size` to `4` if you encounter out-of-memory errors, or enable `fp16` explicitly in the config.
+</Note>

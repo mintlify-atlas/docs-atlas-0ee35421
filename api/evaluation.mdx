@@ -1,0 +1,258 @@
+---
+title: "evaluation.py — metrics and inference functions"
+description: "API reference for MammoMix evaluation functions: compute_metrics, get_eval_compute_metrics_fn, and run_model_inference_with_map."
+---
+
+`evaluation.py` provides mAP computation, HuggingFace Trainer-compatible metric callbacks, and a standalone inference loop for DETR-based mammography models.
+
+---
+
+## `ModelOutput`
+
+A lightweight `dataclass` that mirrors the output structure expected by `AutoImageProcessor.post_process_object_detection`. Use it to wrap raw logits and predicted boxes when calling the image processor outside a HuggingFace model forward pass.
+
+```python
+from evaluation import ModelOutput
+import torch
+
+output = ModelOutput(
+    logits=torch.zeros(1, 100, 2),
+    pred_boxes=torch.zeros(1, 100, 4),
+)
+```
+
+<ResponseField name="logits" type="torch.Tensor">
+  Class logits produced by the detection head. Shape `(B, num_queries, num_classes + 1)` where the last dimension includes the no-object class.
+</ResponseField>
+
+<ResponseField name="pred_boxes" type="torch.Tensor">
+  Predicted bounding boxes in YOLO normalised format `(cx, cy, w, h)`. Shape `(B, num_queries, 4)`.
+</ResponseField>
+
+---
+
+## `convert_bbox_yolo_to_pascal`
+
+Converts bounding boxes from normalised YOLO format to absolute Pascal VOC coordinates.
+
+```python
+from evaluation import convert_bbox_yolo_to_pascal
+import torch
+
+yolo_boxes = torch.tensor([[0.5, 0.5, 0.4, 0.3]])  # (cx, cy, w, h)
+pascal_boxes = convert_bbox_yolo_to_pascal(yolo_boxes, image_size=(640, 640))
+# tensor([[192., 224., 448., 416.]])  — (x_min, y_min, x_max, y_max)
+```
+
+### Parameters
+
+<ParamField path="boxes" type="torch.Tensor" required>
+  Bounding boxes in YOLO format `(cx, cy, w, h)` with values normalised to `[0, 1]`. Shape `(N, 4)`.
+</ParamField>
+
+<ParamField path="image_size" type="Tuple[int, int]" required>
+  Target image dimensions as `(height, width)` used to scale the normalised coordinates to absolute pixel values.
+</ParamField>
+
+### Returns
+
+<ResponseField name="boxes" type="torch.Tensor">
+  Bounding boxes in Pascal VOC format `(x_min, y_min, x_max, y_max)` in absolute pixel coordinates. Shape `(N, 4)`.
+</ResponseField>
+
+---
+
+## `compute_metrics`
+
+Computes mean average precision (mAP) and related detection metrics from HuggingFace `EvalPrediction` objects. Decorated with `@torch.no_grad()`.
+
+```python
+from evaluation import compute_metrics
+
+metrics = compute_metrics(
+    evaluation_results=eval_prediction,
+    image_processor=image_processor,
+    threshold=0.5,
+    id2label={0: "cancer"},
+    max_size=640,
+)
+# {"map": 0.42, "map_50": 0.71, "map_75": 0.38, ...}
+```
+
+### Parameters
+
+<ParamField path="evaluation_results" type="EvalPrediction" required>
+  HuggingFace `EvalPrediction` object with `.predictions` (batched model outputs) and `.label_ids` (batched ground-truth annotations) as populated by `Trainer.evaluate()`.
+</ParamField>
+
+<ParamField path="image_processor" type="AutoImageProcessor" required>
+  The same image processor used during training. Called with `post_process_object_detection` to convert raw model outputs to scored, filtered bounding boxes.
+</ParamField>
+
+<ParamField path="threshold" type="float" default="0.0">
+  Confidence threshold for filtering predicted boxes before metric computation. Boxes with scores below this value are discarded.
+</ParamField>
+
+<ParamField path="id2label" type="dict" default="None">
+  Mapping from integer class id to string label name (e.g. `{0: "cancer"}`). Passed through to the image processor's post-processing step.
+</ParamField>
+
+<ParamField path="max_size" type="int" default="640">
+  The spatial dimension used as both height and width when constructing `target_sizes` for post-processing. Should match the `pad_size` used during preprocessing.
+</ParamField>
+
+### Returns
+
+<ResponseField name="metrics" type="Mapping[str, float]">
+  Dictionary of mAP metrics with keys prefixed by `"map"`. Common keys include:
+
+  <Expandable title="metric keys">
+    <ResponseField name="map" type="float">
+      Mean average precision averaged over IoU thresholds `[0.50:0.95:0.05]`.
+    </ResponseField>
+    <ResponseField name="map_50" type="float">
+      mAP at IoU threshold 0.50.
+    </ResponseField>
+    <ResponseField name="map_75" type="float">
+      mAP at IoU threshold 0.75.
+    </ResponseField>
+    <ResponseField name="map_small" type="float">
+      mAP for small objects (area &lt; 32² px).
+    </ResponseField>
+    <ResponseField name="map_medium" type="float">
+      mAP for medium objects (32² ≤ area &lt; 96² px).
+    </ResponseField>
+    <ResponseField name="map_large" type="float">
+      mAP for large objects (area ≥ 96² px).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## `get_eval_compute_metrics_fn`
+
+Returns a `functools.partial` of `compute_metrics` pre-configured for MammoMix's single-class cancer detection task. Pass the result directly as the `compute_metrics` argument to `Trainer`.
+
+```python
+from evaluation import get_eval_compute_metrics_fn
+from transformers import Trainer, TrainingArguments
+
+compute_metrics_fn = get_eval_compute_metrics_fn(image_processor)
+
+trainer = Trainer(
+    model=model,
+    args=TrainingArguments(...),
+    compute_metrics=compute_metrics_fn,
+)
+```
+
+### Parameters
+
+<ParamField path="image_processor" type="AutoImageProcessor" required>
+  Image processor used to post-process predictions inside `compute_metrics`.
+</ParamField>
+
+### Returns
+
+<ResponseField name="fn" type="Callable[[EvalPrediction], Mapping[str, float]]">
+  A partial of `compute_metrics` with `threshold=0.5` and `id2label={0: "cancer"}` already bound. Accepts a single `EvalPrediction` argument.
+</ResponseField>
+
+---
+
+## `calculate_custom_map_metrics`
+
+An alternative mAP implementation that processes raw model output objects directly, bypassing the `EvalPrediction` serialisation path used by `compute_metrics`. Useful when evaluating outside `Trainer` or when the standard path encounters tensor-shape issues.
+
+```python
+from evaluation import calculate_custom_map_metrics
+
+metrics = calculate_custom_map_metrics(
+    predictions=all_predictions,
+    targets=all_targets,
+    image_processor=image_processor,
+    device=device,
+    max_size=640,
+)
+```
+
+<Note>
+  All tensors are moved to CPU before computing metrics for compatibility with `torchmetrics`. Returns zeroed metrics as a fallback if any exception is raised.
+</Note>
+
+### Parameters
+
+<ParamField path="predictions" type="list" required>
+  List of model output objects. Each element must expose `.logits` and `.pred_boxes` attributes (e.g. instances of `ModelOutput` or native HuggingFace model outputs).
+</ParamField>
+
+<ParamField path="targets" type="list[dict]" required>
+  List of ground-truth annotation dicts, each with keys `"boxes"` (YOLO format `Tensor`) and `"class_labels"` (`Tensor`).
+</ParamField>
+
+<ParamField path="image_processor" type="AutoImageProcessor" required>
+  Image processor used to post-process predictions via `post_process_object_detection` with `threshold=0.5`.
+</ParamField>
+
+<ParamField path="device" type="torch.device" required>
+  The device on which intermediate tensors are created. Final metric computation is performed on CPU.
+</ParamField>
+
+<ParamField path="max_size" type="int" default="640">
+  Image spatial dimension used as target size during post-processing.
+</ParamField>
+
+### Returns
+
+<ResponseField name="metrics" type="dict[str, float]">
+  mAP metrics dict with the same keys as `compute_metrics` (`"map"`, `"map_50"`, `"map_75"`, `"map_small"`, `"map_medium"`, `"map_large"`). All values are Python `float`. Returns all zeros on error.
+</ResponseField>
+
+---
+
+## `run_model_inference_with_map`
+
+End-to-end inference loop: iterates over a test dataset, collects model predictions, and returns mAP metrics. This is the primary entry point for evaluating a trained checkpoint on a held-out split.
+
+```python
+from evaluation import run_model_inference_with_map
+
+metrics = run_model_inference_with_map(
+    model=model,
+    test_dataset=test_dataset,
+    image_processor=image_processor,
+    device=device,
+    batch_size=8,
+)
+print(metrics)
+# {"map": 0.45, "map_50": 0.73, ...}
+```
+
+### Parameters
+
+<ParamField path="model" type="nn.Module" required>
+  A trained HuggingFace detection model (e.g. `AutoModelForObjectDetection`). The function calls `model.eval()` before running inference and wraps the loop in `torch.no_grad()`.
+</ParamField>
+
+<ParamField path="test_dataset" type="BreastCancerDataset" required>
+  A `BreastCancerDataset` instance initialised with `split="test"`. Wrapped in a `DataLoader` internally.
+</ParamField>
+
+<ParamField path="image_processor" type="AutoImageProcessor" required>
+  Image processor forwarded to `calculate_custom_map_metrics` for post-processing.
+</ParamField>
+
+<ParamField path="device" type="torch.device" required>
+  Device to move `pixel_values` and label tensors to before the forward pass.
+</ParamField>
+
+<ParamField path="batch_size" type="int" default="8">
+  Number of images per inference batch.
+</ParamField>
+
+### Returns
+
+<ResponseField name="metrics" type="dict[str, float]">
+  mAP metrics dict returned by `calculate_custom_map_metrics`, aggregated over the full test set.
+</ResponseField>

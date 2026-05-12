@@ -1,0 +1,198 @@
+---
+title: "utils.py — configuration and annotation helpers"
+description: "API reference for MammoMix utility functions: config loading, image processor creation, model type detection, and VOC XML parsing."
+---
+
+`utils.py` provides thin, stateless helper functions used across the MammoMix training and evaluation scripts. Functions cover YAML config loading, image processor initialisation, model architecture detection, and VOC XML annotation parsing.
+
+---
+
+## `load_config`
+
+Loads a YAML configuration file and returns its contents as a Python dictionary.
+
+```python
+from utils import load_config
+
+config = load_config("configs/train_config.yaml")
+print(config["model_name"])  # "hustvl/yolos-base"
+```
+
+### Parameters
+
+<ParamField path="config_path" type="string" default="configs/train_config.yaml">
+  Path to the YAML file to load. Passed directly to `open()`, so both relative and absolute paths are accepted.
+</ParamField>
+
+### Returns
+
+<ResponseField name="config" type="dict">
+  Parsed YAML document as a Python dictionary. Keys and value types reflect the structure of the config file.
+</ResponseField>
+
+---
+
+## `get_image_processor`
+
+Creates and returns an `AutoImageProcessor` configured for fixed-size padding, which is required by YOLOS and DETR models in MammoMix.
+
+```python
+from utils import get_image_processor
+
+image_processor = get_image_processor(
+    model_name="hustvl/yolos-base",
+    max_size=640,
+)
+```
+
+### Parameters
+
+<ParamField path="model_name" type="string" required>
+  HuggingFace model identifier or local path. Used as the source for the processor configuration. Supports any checkpoint compatible with `AutoImageProcessor.from_pretrained`.
+</ParamField>
+
+<ParamField path="max_size" type="int" required>
+  Maximum height and width in pixels. Applied to both `size` (for resizing) and `pad_size` (for padding), so all images are resized to fit within a `max_size × max_size` canvas and padded to exactly that resolution.
+</ParamField>
+
+### Returns
+
+<ResponseField name="image_processor" type="AutoImageProcessor">
+  Processor instance with the following flags set:
+
+  | Flag | Value |
+  |---|---|
+  | `do_resize` | `True` |
+  | `do_pad` | `True` |
+  | `use_fast` | `True` |
+  | `size` | `{"max_height": max_size, "max_width": max_size}` |
+  | `pad_size` | `{"height": max_size, "width": max_size}` |
+</ResponseField>
+
+---
+
+## `get_model_type`
+
+Infers the model architecture family from the model identifier string.
+
+```python
+from utils import get_model_type
+
+get_model_type("hustvl/yolos-base")          # "yolos"
+get_model_type("facebook/detr-resnet-50")    # "detr"
+```
+
+### Parameters
+
+<ParamField path="model_name" type="string" required>
+  HuggingFace model identifier or local directory name. The function checks whether the string contains the substring `"yolos"` (case-sensitive).
+</ParamField>
+
+### Returns
+
+<ResponseField name="model_type" type="string">
+  `"yolos"` if `"yolos"` is found in `model_name`; otherwise `"detr"`.
+</ResponseField>
+
+---
+
+## `parse_voc_xml`
+
+Parses a Pascal VOC XML annotation file and extracts image metadata and bounding box coordinates.
+
+```python
+from utils import parse_voc_xml
+
+data = parse_voc_xml("splits/CSAW/labels/img001.xml")
+# {
+#   "image_name": "img001.jpg",
+#   "width": 1024,
+#   "height": 768,
+#   "bboxes": [
+#     {"class": "cancer", "xmin": 120.0, "ymin": 80.0, "xmax": 340.0, "ymax": 260.0}
+#   ]
+# }
+```
+
+### Parameters
+
+<ParamField path="xml_path" type="string" required>
+  Absolute or relative path to a Pascal VOC XML file. The file must have a standard VOC structure with `<filename>`, `<size>`, and one or more `<object>` elements.
+</ParamField>
+
+### Returns
+
+<ResponseField name="annotation" type="dict">
+  Parsed annotation data.
+
+  <Expandable title="annotation fields">
+    <ResponseField name="image_name" type="string">
+      Value of the `<filename>` element in the XML.
+    </ResponseField>
+    <ResponseField name="width" type="int">
+      Image width in pixels from the `<size>` element.
+    </ResponseField>
+    <ResponseField name="height" type="int">
+      Image height in pixels from the `<size>` element.
+    </ResponseField>
+    <ResponseField name="bboxes" type="list[dict]">
+      List of valid bounding boxes. Each dict has keys `"class"` (string), `"xmin"`, `"ymin"`, `"xmax"`, `"ymax"` (all `float`). Boxes where `xmin >= xmax` or `ymin >= ymax` are silently skipped with a console warning.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## `xml2dicts`
+
+Converts a list of raw VOC bounding-box dicts (as produced by `parse_voc_xml`) into the format expected by the DETR image processor.
+
+```python
+from utils import parse_voc_xml, xml2dicts
+
+xml_data = parse_voc_xml("splits/CSAW/labels/img001.xml")
+detr_boxes = xml2dicts(xml_data["bboxes"], xml_data["width"], xml_data["height"])
+# [{"class_id": 0, "xmin": 120.0, "ymin": 80.0, "xmax": 340.0, "ymax": 260.0}]
+```
+
+<Note>
+  `width` and `height` are accepted as parameters for future normalisation use, but are not applied in the current implementation. All coordinates remain in absolute pixel space.
+</Note>
+
+### Parameters
+
+<ParamField path="bboxes" type="list[dict]" required>
+  List of bounding-box dicts as returned by `parse_voc_xml`. Each dict must contain `"xmin"`, `"ymin"`, `"xmax"`, and `"ymax"` keys.
+</ParamField>
+
+<ParamField path="width" type="int" required>
+  Image width in pixels. Accepted for interface consistency; not used for coordinate normalisation.
+</ParamField>
+
+<ParamField path="height" type="int" required>
+  Image height in pixels. Accepted for interface consistency; not used for coordinate normalisation.
+</ParamField>
+
+### Returns
+
+<ResponseField name="detr_bboxes" type="list[dict]">
+  List of annotation dicts, one per input bounding box.
+
+  <Expandable title="dict fields">
+    <ResponseField name="class_id" type="int">
+      Always `0` (the single `cancer` class used in MammoMix).
+    </ResponseField>
+    <ResponseField name="xmin" type="float">
+      Left edge of the bounding box in absolute pixels.
+    </ResponseField>
+    <ResponseField name="ymin" type="float">
+      Top edge of the bounding box in absolute pixels.
+    </ResponseField>
+    <ResponseField name="xmax" type="float">
+      Right edge of the bounding box in absolute pixels.
+    </ResponseField>
+    <ResponseField name="ymax" type="float">
+      Bottom edge of the bounding box in absolute pixels.
+    </ResponseField>
+  </Expandable>
+</ResponseField>

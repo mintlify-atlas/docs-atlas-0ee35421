@@ -1,0 +1,108 @@
+{
+  "projectType": "ai-ml",
+  "projectName": "MammoMix",
+  "projectDescription": "A deep learning framework for breast cancer detection in mammography images using YOLOS and Deformable DETR models with multi-dataset support and ensemble inference.",
+  "theme": "luma",
+  "primaryColor": "#E05C6E",
+  "lightColor": "#F9D4D9",
+  "darkColor": "#8B1A2A",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Concepts",
+            "pages": [
+              "concepts/architecture",
+              "concepts/datasets",
+              "concepts/augmentation"
+            ]
+          },
+          {
+            "group": "Training",
+            "pages": [
+              "training/yolos",
+              "training/deformable-detr",
+              "training/configuration"
+            ]
+          },
+          {
+            "group": "Evaluation & Inference",
+            "pages": [
+              "inference/evaluation",
+              "inference/ensemble-mocae",
+              "inference/metrics"
+            ]
+          },
+          {
+            "group": "Data Pipeline",
+            "pages": [
+              "data/splitting",
+              "data/merging",
+              "data/annotation-format"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core Modules",
+            "pages": [
+              "api/loader",
+              "api/evaluation",
+              "api/utils"
+            ]
+          },
+          {
+            "group": "Ensemble & Post-processing",
+            "pages": [
+              "api/mocae",
+              "api/momo"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "YOLOS-based breast cancer object detection in mammography images",
+    "Deformable DETR support for improved small-lesion detection",
+    "Multi-dataset training across CSAW, DMID, and DDSM benchmarks",
+    "MoCaE ensemble: Mixture of Calibrated Experts with Soft-NMS and Score Voting",
+    "Medical imaging augmentation pipeline with albumentations",
+    "mAP evaluation (map, map_50, map_75) via torchmetrics",
+    "Experiment tracking with Weights & Biases (wandb)",
+    "YAML-driven configuration for reproducible experiments"
+  ],
+  "publicApiSurface": [
+    "BreastCancerDataset(split, splits_dir, dataset_name, image_processor)",
+    "collate_fn(batch)",
+    "compute_metrics(evaluation_results, image_processor, threshold, id2label, max_size)",
+    "get_eval_compute_metrics_fn(image_processor)",
+    "calculate_custom_map_metrics(predictions, targets, image_processor, device, max_size)",
+    "run_model_inference_with_map(model, test_dataset, image_processor, device, batch_size)",
+    "load_config(config_path)",
+    "get_image_processor(model_name, max_size)",
+    "get_model_type(model_name)",
+    "parse_voc_xml(xml_path)",
+    "xml2dicts(bboxes, width, height)",
+    "soft_nms(boxes, scores, sigma_nms, iou_nms, score_thresh, method)",
+    "score_voting(boxes, scores, sigma_sv)",
+    "combine_predictions(image_processors, models, calibrators, dataset_name, splits_dir, ...)",
+    "merge_datasets(input_dir, output_name)",
+    "split_dataset(dataset_name, raw_data_dir, splits_dir, val_split)",
+    "train.py --config <yaml> --dataset <name> [--epoch <n>]",
+    "train_detrd.py --config <yaml> --dataset <name> [--epoch <n>]"
+  ]
+}

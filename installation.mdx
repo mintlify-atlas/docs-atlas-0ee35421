@@ -1,0 +1,93 @@
+---
+title: "Install MammoMix and its dependencies"
+description: "Step-by-step instructions to install MammoMix from source, including Python, PyTorch, and HuggingFace Transformers requirements."
+---
+
+MammoMix runs on Python 3.8 or later and depends on PyTorch, HuggingFace Transformers, and a handful of supporting libraries for dataset loading, augmentation, metrics, and experiment tracking. All required packages are pinned in `requirements.txt` and install with a single `pip` command. A CUDA-capable GPU is not strictly required, but training on CPU is impractical for mammography-scale datasets.
+
+## System requirements
+
+| Requirement | Minimum | Recommended |
+|-------------|---------|-------------|
+| Python | 3.8 | 3.10+ |
+| GPU | — | CUDA-capable (8 GB VRAM for YOLOS, 16 GB for Deformable DETR) |
+| CUDA | — | 11.8 or 12.1 |
+| RAM | 8 GB | 16 GB+ |
+| Disk | 5 GB | 20 GB+ (datasets not included) |
+
+## Install from source
+
+Clone the repository and install all Python dependencies:
+
+```bash
+git clone https://github.com/tommyngx/MammoMix.git
+cd MammoMix
+pip install -r requirements.txt
+```
+
+<Warning>
+PyTorch must match your system's CUDA version. The `torch` entry in `requirements.txt` installs the CPU-only build by default on most platforms. If you have a GPU, install the correct CUDA build first from [pytorch.org](https://pytorch.org/get-started/locally/) before running `pip install -r requirements.txt`, or pip will overwrite it with the CPU build.
+
+```bash
+# Example: CUDA 11.8
+pip install torch --index-url https://download.pytorch.org/whl/cu118
+
+# Example: CUDA 12.1
+pip install torch --index-url https://download.pytorch.org/whl/cu121
+```
+</Warning>
+
+## Dependencies
+
+`requirements.txt` contains six packages. The table below explains what each one does in MammoMix:
+
+| Package | Version spec | Role in MammoMix |
+|---------|-------------|------------------|
+| `torch` | latest | Core deep learning framework. Powers model training, GPU tensor operations, and the DataLoader pipeline in `loader.py`. |
+| `transformers[torch]` | latest | HuggingFace Transformers. Provides `AutoModelForObjectDetection`, `AutoImageProcessor`, and `Trainer` — the backbone of `train.py` for both YOLOS and Deformable DETR. |
+| `timm` | latest | PyTorch Image Models. Supplies pretrained image model components used internally by YOLOS and as a dependency of Transformers' vision backends. |
+| `datasets` | latest | HuggingFace Datasets library. Used for dataset management utilities and compatibility with the Transformers training pipeline. |
+| `wandb` | latest | Weights & Biases experiment tracking. Receives logs automatically via `report_to="all"` in `TrainingArguments`. Configured through `logging.wandb_project` in the YAML config. |
+| `torchmetrics[detection]` | latest | Detection metrics. Provides `MeanAveragePrecision`, which computes mAP, mAP@50, mAP@75, and size-stratified mAP in `evaluation.py` and `mocae.py`. |
+
+## Data augmentation dependency
+
+`loader.py` uses [Albumentations](https://albumentations.ai) for training-time data augmentation, including elastic deformation, perspective distortion, horizontal flips, rotation, random scaling, affine transforms, brightness/contrast jitter, Gaussian noise, and Gaussian blur. Albumentations is not listed in `requirements.txt`, so install it separately:
+
+```bash
+pip install albumentations
+```
+
+Without this package, importing `loader.py` will fail with an `ImportError` when `train.py` starts.
+
+## Verify the installation
+
+Run a quick import check to confirm the key packages are available:
+
+```python
+import torch
+import transformers
+import timm
+import torchmetrics
+import albumentations
+
+print(f"PyTorch:        {torch.__version__}")
+print(f"CUDA available: {torch.cuda.is_available()}")
+print(f"Transformers:   {transformers.__version__}")
+print(f"timm:           {timm.__version__}")
+print(f"torchmetrics:   {torchmetrics.__version__}")
+print(f"albumentations: {albumentations.__version__}")
+```
+
+Expected output on a CUDA system:
+
+```
+PyTorch:        2.x.x+cu121
+CUDA available: True
+Transformers:   4.x.x
+timm:           1.x.x
+torchmetrics:   1.x.x
+albumentations: 1.x.x
+```
+
+Once this runs without errors, proceed to the [Quickstart](/quickstart) to prepare a dataset and launch your first training run.

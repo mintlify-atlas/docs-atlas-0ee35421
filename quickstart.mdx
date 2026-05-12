@@ -1,81 +1,107 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
-icon: 'rocket'
+title: "Get started with MammoMix"
+description: "Train your first breast cancer detection model with MammoMix in five steps: clone, install dependencies, prepare a dataset, run training, and read test mAP results."
 ---
 
-## Get started in three steps
-
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+This guide walks you through cloning MammoMix, installing its dependencies, preparing a mammography dataset, launching a YOLOS training run, and reading the evaluation results that print automatically when training completes.
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+MammoMix trains on GPU by default. `train.py` sets `CUDA_VISIBLE_DEVICES=0` and enables `fp16` automatically when a CUDA device is detected. A machine with at least one CUDA-capable GPU is strongly recommended.
 </Note>
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/tommyngx/MammoMix.git && cd MammoMix
+    ```
+  </Step>
+
+  <Step title="Install dependencies">
+    ```bash
+    pip install -r requirements.txt
+    ```
+
+    This installs PyTorch, HuggingFace Transformers, TIMM, Datasets, Weights & Biases, and `torchmetrics[detection]`. See [Installation](/installation) for a full breakdown of each dependency and CUDA version notes.
+  </Step>
+
+  <Step title="Prepare your dataset">
+    MammoMix expects datasets to be split into `train/`, `val/`, and `test/` subdirectories, each containing `images/` and `labels/` folders with VOC-format XML annotations. The `splitting.py` script handles this for all three supported datasets at once.
+
+    Open `splitting.py` and set the path variables at the bottom of the file:
+
+    ```python
+    DATASETS     = ['CSAW', 'DDSM', 'DMID']
+    RAW_DATA_DIR = 'AJCAI25/raw'
+    SPLITS_DIR   = 'AJCAI25/splits'
+    VAL_SPLIT    = 0.2
+    ```
+
+    Then run the script:
+
+    ```bash
+    python splitting.py
+    ```
+
+    The script reads raw images and XML annotations from `RAW_DATA_DIR`, cross-validates them against each dataset's `bbox_annotations.csv`, and writes split manifests (`train.txt`, `val.txt`, `test.txt`) to `SPLITS_DIR`. The validation split (20% by default) is carved from the training set using a fixed random seed of 42 for reproducibility.
+
+    Once splitting is done, update `splits_dir` in your chosen config to point at `SPLITS_DIR`:
+
+    ```yaml
+    dataset:
+      splits_dir: AJCAI25/splits
+    ```
+  </Step>
+
+  <Step title="Train a YOLOS model">
+    Pass the config file and a dataset name to `train.py`. The `--dataset` flag overrides the `dataset.name` field in the config:
+
+    <CodeGroup>
+
+    ```bash CSAW
+    python train.py --config configs/config_yolos.yaml --dataset CSAW
+    ```
+
+    ```bash DMID
+    python train.py --config configs/config_yolos.yaml --dataset DMID
+    ```
+
+    ```bash DDSM
+    python train.py --config configs/config_yolos.yaml --dataset DDSM
+    ```
+
+    </CodeGroup>
+
+    Training loads `hustvl/yolos-base` from HuggingFace Hub and fine-tunes it for 30 epochs using a cosine-with-restarts learning rate schedule, gradient accumulation over 2 steps, and per-epoch warmup. The best checkpoint by `eval_map_50` is kept. When the run finishes, the model is saved to a timestamped directory:
+
+    ```
+    ../yolos_CSAW_120525/
+    ├── config.json
+    ├── model.safetensors
+    └── preprocessor_config.json
+    ```
+  </Step>
+
+  <Step title="Evaluate on the test set">
+    Evaluation runs automatically at the end of `train.py` — no separate command needed. Results are printed directly to the console:
+
+    ```
+    === Evaluating on test dataset ===
+    Test dataset: 412 samples
+
+    === Test Results ===
+    test_map: 0.3812
+    test_map_50: 0.5471
+    test_map_75: 0.3204
+    test_map_small: 0.1023
+    test_map_medium: 0.4102
+    test_map_large: 0.5890
+    test_loss: 1.2347
+    ```
+
+    The metric names follow the `torchmetrics` `MeanAveragePrecision` output format. `test_map_50` is the primary metric used for model selection during training.
+  </Step>
+</Steps>
+
+<Tip>
+MammoMix logs all training runs to Weights & Biases automatically via `report_to="all"` in `TrainingArguments`. Run `wandb login` before training to authenticate, and set `logging.wandb_project` in your config file to organize runs by project name. The W&B run name is generated automatically as `{model}_{dataset}_{DDMMYY}`.
+</Tip>
